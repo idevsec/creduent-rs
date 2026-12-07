@@ -22,6 +22,7 @@ Performs fully **decentralized, local Ed25519 signature verification** using `ed
 - **Pre-Rotation Key Commitment (`next_key_hash`)**: Computes `sha256:<64-hex>` commitments (`compute_next_key_hash`) and verifies rotation continuity (`verify_key_rotation`) even under key compromise.
 - **Tool-Schema Hash Pinning (`tool_schema_hash`)**: Pins JCS-canonicalized MCP tool definitions (`compute_tool_schema_hash`, `verify_tool_schema_pin`) for `MCP03` rug-pull protection.
 - **Deterministic Admission Gate (`evaluate_admission`)**: Evaluates identity, registry binding, DNSSEC, tool-schema pin, CDT delegation, and `ProvenanceGuard` reversibility (`Allow`, `RequireApproval`, `Deny`).
+- **Code-Execution Sandbox Guard (`evaluate_sandbox_call`)**: Host-side enforcement for sandboxed code execution (V8 isolates, containers, WASM) combining `verify_document`, optional `verify_delegation_chain`, `assert_safe_target_url` SSRF IP-pinning, `evaluate_admission`, and host-signed `PoP` headers.
 - **SSRF, Redirect, Expiry & Spoofing Hardening**: Blocks localhost, private/link-local/metadata IPs (`assert_safe_target_url`), enforces fail-closed `keys[].expires_at` checks, rejects `..` path traversal, and detects cross-namespace spoofing.
 - **Transport Protocol Hints (`protocol`)**: Validates optional `mcp`, `a2a`, `openapi`, `grpc`, and `ws` transport hints.
 - **W3C DID Interoperability**: Bidirectional `did:creduent` and `did:web` mapping (`agent_to_did`, `did_to_agent`, `agent_to_did_document`).
@@ -37,10 +38,10 @@ Add `creduent` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-creduent = "2.5.0"
+creduent = "2.6.0"
 
 # Enable async HTTP discovery and registry client:
-# creduent = { version = "2.5.0", features = ["http"] }
+# creduent = { version = "2.6.0", features = ["http"] }
 ```
 
 ---
@@ -140,7 +141,39 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-### 4. Framework Integrations (`creduent::integrations`)
+### 4. Code-Execution Sandbox Guard (`evaluate_sandbox_call`)
+
+Enforce host-side Creduent verification, SSRF target pinning, admission gating, and Proof-of-Possession (`PoP`) header minting around sandboxed code execution:
+
+```rust
+use creduent::{evaluate_sandbox_call, SandboxCallRequest};
+
+let guard = evaluate_sandbox_call(&SandboxCallRequest {
+    agent_doc: &agent_doc,
+    expected_agent_id: Some("creduent://example.com/bot"),
+    target_url: "https://api.example.com/v1/search",
+    tool_name: "search_docs",
+    reversibility_class: Some("read_only"),
+    observed_tools: Some(&tools),
+    is_registry_bound: true,
+    require_dnssec: false,
+    has_steward_approval: false,
+    cdt_chain: None,
+    required_capability: Some("search"),
+    trusted_delegator_keys: None,
+    host_private_key: Some(&kp.private_key),
+    http_method: Some("POST"),
+    token_id: Some("sandbox-call-1"),
+});
+```
+
+Run the full runnable example:
+
+```bash
+cargo run --example sandbox_guard
+```
+
+### 5. Framework Integrations (`creduent::integrations`)
 
 - `creduent::integrations::rig`: `rig_verify_tool_definition()`, `guard_rig_tool_call()`, `verify_rig_peer_manifest()`
 - `creduent::integrations::rmcp`: `pin_rmcp_tools()`, `verify_rmcp_server()`, `admit_rmcp_tool_call()`

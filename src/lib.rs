@@ -58,6 +58,7 @@ pub mod did;
 pub mod error;
 pub mod ibrl;
 pub mod integrations;
+pub mod sandbox;
 pub mod types;
 pub mod verify;
 
@@ -77,6 +78,7 @@ pub use delegation::{
 pub use did::{agent_to_did, agent_to_did_document, did_to_agent};
 pub use error::{CreduentError, Result};
 pub use ibrl::{IdentityRateLimiter, RateLimitDecision};
+pub use sandbox::{evaluate_sandbox_call, SandboxCallRequest, SandboxCallResult};
 pub use types::{
     AgentIdentity, AgentKey, AgentPolicy, AgentProtocol, AttestationRecord, KeyPair, KeyStatus,
     VerifyResult,

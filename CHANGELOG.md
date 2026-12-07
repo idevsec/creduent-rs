@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.0] - 2026-12-07
+
+### Added
+- **Code-Execution Sandbox Guard (`src/sandbox.rs`)**: Added `evaluate_sandbox_call`, `SandboxCallRequest`, and `SandboxCallResult` to unify host-side `verify_document`, optional `verify_delegation_chain`, `assert_safe_target_url` SSRF IP-pinning, `evaluate_admission` gating, and host-signed `PoP` header minting for sandboxed code execution (V8 isolates, containers, WASM).
+- **Runnable Sandbox Example (`examples/sandbox_guard.rs`)**: Demonstrates host-side enforcement allowing `read_only` search calls with PoP headers and requiring steward approval for `irreversible` calls.
+- **WASM Target Support (`wasm32-unknown-unknown`)**: Added `getrandom` `js` feature configuration for `wasm32` targets in `Cargo.toml`.
+
 ## [2.5.0] - 2026-12-06
 
 ### Added

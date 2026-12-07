@@ -1,6 +1,6 @@
 [package]
 name = "creduent"
-version = "2.5.0"
+version = "2.6.0"
 edition = "2021"
 rust-version = "1.75"
 description = "The official Rust SDK for Creduent: the open standard and security protocol for cryptographic AI agent identity, capability delegation, and trust verification using Ed25519 and DNS."
@@ -33,4 +33,7 @@ url = "2.5"
 # Optional async HTTP resolution and registry client
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
 tokio = { version = "1.40", features = ["net", "rt", "macros"], optional = true }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
 

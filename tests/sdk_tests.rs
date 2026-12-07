@@ -540,3 +540,70 @@ fn test_cross_sdk_python_interop_vector() {
     let tools = json!([{"name": "search_docs", "params": {"q": "string"}}]);
     assert!(verify_tool_schema_pin(&py_signed, &tools).is_ok());
 }
+
+#[test]
+fn test_evaluate_sandbox_call_guard() {
+    use creduent::{evaluate_sandbox_call, SandboxCallRequest};
+
+    let kp = generate_keys();
+    let doc = sign_document(
+        &json!({
+            "version": "1.0",
+            "agent_id": "creduent://example.com/sbx",
+            "owner": "https://example.com",
+            "public_key": kp.public_key,
+            "endpoint": "https://example.com/sandbox",
+            "capabilities": ["http_fetch"],
+            "protocol": "mcp"
+        }),
+        &kp.private_key,
+    )
+    .unwrap();
+
+    let ok = evaluate_sandbox_call(&SandboxCallRequest {
+        agent: &doc,
+        expected_agent_id: Some("creduent://example.com/sbx"),
+        tool_name: "fetch_docs",
+        reversibility_class: Some("read_only"),
+        outbound_url: Some("https://api.example.com/docs"),
+        observed_tools: None,
+        is_registry_bound: true,
+        require_dnssec: false,
+        has_steward_approval: false,
+        delegation_chain: None,
+        issuer_keys: None,
+    });
+    assert_eq!(ok.decision, AdmissionDecision::Allow);
+    assert!(ok.ssrf_safe);
+
+    let ssrf = evaluate_sandbox_call(&SandboxCallRequest {
+        agent: &doc,
+        expected_agent_id: Some("creduent://example.com/sbx"),
+        tool_name: "fetch_docs",
+        reversibility_class: Some("read_only"),
+        outbound_url: Some("https://169.254.169.254/latest/meta-data"),
+        observed_tools: None,
+        is_registry_bound: true,
+        require_dnssec: false,
+        has_steward_approval: false,
+        delegation_chain: None,
+        issuer_keys: None,
+    });
+    assert_eq!(ssrf.decision, AdmissionDecision::Deny);
+    assert!(!ssrf.ssrf_safe);
+
+    let spoof = evaluate_sandbox_call(&SandboxCallRequest {
+        agent: &doc,
+        expected_agent_id: Some("creduent://victim.com/sbx"),
+        tool_name: "fetch_docs",
+        reversibility_class: Some("read_only"),
+        outbound_url: None,
+        observed_tools: None,
+        is_registry_bound: true,
+        require_dnssec: false,
+        has_steward_approval: false,
+        delegation_chain: None,
+        issuer_keys: None,
+    });
+    assert_eq!(spoof.decision, AdmissionDecision::Deny);
+}
