@@ -23,6 +23,9 @@ Performs fully **decentralized, local Ed25519 signature verification** using `ed
 - **Tool-Schema Hash Pinning (`tool_schema_hash`)**: Pins JCS-canonicalized MCP tool definitions (`compute_tool_schema_hash`, `verify_tool_schema_pin`) for `MCP03` rug-pull protection.
 - **Deterministic Admission Gate (`evaluate_admission`)**: Evaluates identity, registry binding, DNSSEC, tool-schema pin, CDT delegation, and `ProvenanceGuard` reversibility (`Allow`, `RequireApproval`, `Deny`).
 - **Code-Execution Sandbox Guard (`evaluate_sandbox_call`)**: Host-side enforcement for sandboxed code execution (V8 isolates, containers, WASM) combining `verify_document`, optional `verify_delegation_chain`, `assert_safe_target_url` SSRF IP-pinning, `evaluate_admission`, and host-signed `PoP` headers.
+- **Cross-Registry Root-and-Node Trust & Federated Attestation (`CREDUENT-005`)**: Verify 2-hop `Root -> Node -> Agent` attestation chains (`verify_federated_attestation`), fetch `/.well-known/creduent-registry.json` metadata (`fetch_registry_metadata` under `http`), and sign/verify third-party endorsements (`sign_third_party_attestation`, `verify_third_party_attestation`).
+- **StatusList Bitstring Revocation (`CREDUENT-010`)**: Zero-dependency `encode_status_list` and `check_status_list` with pure-Rust RFC 1952/1951 gzip decompression for $O(1)$ offline/WASM revocation checks.
+- **W3C VC v2.0 Export & Verification (`CREDUENT-011`)**: Export attestations and endorsements as W3C Verifiable Credentials v2.0 (`export_verifiable_credential`) and verify `eddsa-jcs-2022` proofs (`verify_verifiable_credential`).
 - **SSRF, Redirect, Expiry & Spoofing Hardening**: Blocks localhost, private/link-local/metadata IPs (`assert_safe_target_url`), enforces fail-closed `keys[].expires_at` checks, rejects `..` path traversal, and detects cross-namespace spoofing.
 - **Transport Protocol Hints (`protocol`)**: Validates optional `mcp`, `a2a`, `openapi`, `grpc`, and `ws` transport hints.
 - **W3C DID Interoperability**: Bidirectional `did:creduent` and `did:web` mapping (`agent_to_did`, `did_to_agent`, `agent_to_did_document`).
@@ -38,10 +41,10 @@ Add `creduent` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-creduent = "2.6.0"
+creduent = "2.7.0"
 
 # Enable async HTTP discovery and registry client:
-# creduent = { version = "2.6.0", features = ["http"] }
+# creduent = { version = "2.7.0", features = ["http"] }
 ```
 
 ---

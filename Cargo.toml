@@ -1,6 +1,6 @@
 [package]
 name = "creduent"
-version = "2.6.0"
+version = "2.7.0"
 edition = "2021"
 rust-version = "1.75"
 description = "The official Rust SDK for Creduent: the open standard and security protocol for cryptographic AI agent identity, capability delegation, and trust verification using Ed25519 and DNS."

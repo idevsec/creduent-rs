@@ -56,10 +56,13 @@ pub mod crypto;
 pub mod delegation;
 pub mod did;
 pub mod error;
+pub mod federation;
 pub mod ibrl;
 pub mod integrations;
 pub mod sandbox;
+pub mod statuslist;
 pub mod types;
+pub mod vc;
 pub mod verify;
 
 pub use admission::{
@@ -77,11 +80,24 @@ pub use delegation::{
 };
 pub use did::{agent_to_did, agent_to_did_document, did_to_agent};
 pub use error::{CreduentError, Result};
+#[cfg(feature = "http")]
+pub use federation::fetch_registry_metadata;
+pub use federation::{
+    sign_third_party_attestation, verify_federated_attestation, verify_third_party_attestation,
+    FederatedVerifyRequest, FederatedVerifyResult, ThirdPartyAttestationRequest,
+    ThirdPartyVerifyResult, VerifyThirdPartyRequest, DEFAULT_ROOT_REGISTRY_ID,
+};
 pub use ibrl::{IdentityRateLimiter, RateLimitDecision};
 pub use sandbox::{evaluate_sandbox_call, SandboxCallRequest, SandboxCallResult};
+pub use statuslist::{
+    check_status_list, encode_status_list, StatusListCheckRequest, StatusListResult,
+};
 pub use types::{
     AgentIdentity, AgentKey, AgentPolicy, AgentProtocol, AttestationRecord, KeyPair, KeyStatus,
     VerifyResult,
+};
+pub use vc::{
+    export_verifiable_credential, verify_verifiable_credential, VcVerifyResult, W3C_VC_V2_CONTEXT,
 };
 pub use verify::{
     assert_safe_target_url, is_blocked_ip, resolve_target_urls, verify_document,

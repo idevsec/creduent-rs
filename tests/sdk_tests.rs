@@ -607,3 +607,280 @@ fn test_evaluate_sandbox_call_guard() {
     });
     assert_eq!(spoof.decision, AdmissionDecision::Deny);
 }
+
+#[test]
+fn test_verify_federated_attestation_2hop() {
+    use chrono::{Duration, Utc};
+    use creduent::{
+        verify_federated_attestation, FederatedVerifyRequest, DEFAULT_ROOT_REGISTRY_ID,
+    };
+
+    let root_kp = generate_keys();
+    let node_kp = generate_keys();
+    let agent_kp = generate_keys();
+    let future = (Utc::now() + Duration::days(30)).to_rfc3339();
+    let past = (Utc::now() - Duration::days(1)).to_rfc3339();
+
+    let root_att = sign_document(
+        &json!({
+            "version": "1.0",
+            "registry_id": "creduent://acme/registry",
+            "issuer": DEFAULT_ROOT_REGISTRY_ID,
+            "role": "node",
+            "level": "trusted",
+            "public_key": node_kp.public_key,
+            "endpoint": "https://registry.acme.com",
+            "namespaces": ["acme.com", "acme"],
+            "expires_at": future,
+        }),
+        &root_kp.private_key,
+    )
+    .unwrap();
+
+    let node_meta = json!({
+        "version": "1.0",
+        "registry_id": "creduent://acme/registry",
+        "role": "node",
+        "public_key": node_kp.public_key,
+        "endpoint": "https://registry.acme.com",
+        "root_attestation": root_att,
+    });
+
+    let agent_att = sign_document(
+        &json!({
+            "agent_id": "creduent://acme.com/worker",
+            "issuer": "creduent://acme/registry",
+            "level": "trusted",
+            "public_key": agent_kp.public_key,
+            "expires_at": future,
+        }),
+        &node_kp.private_key,
+    )
+    .unwrap();
+
+    let ok = verify_federated_attestation(&FederatedVerifyRequest {
+        agent_attestation: &agent_att,
+        node_metadata: &node_meta,
+        root_public_key: Some(&root_kp.public_key),
+        expected_root_registry_id: None,
+        trusted_node_keys: None,
+    });
+    assert!(ok.valid, "expected valid federated chain: {}", ok.reason);
+    assert_eq!(ok.trust_mode, "federated_root");
+
+    // Namespace mismatch rejected
+    let evil_att = sign_document(
+        &json!({
+            "agent_id": "creduent://evil.com/worker",
+            "issuer": "creduent://acme/registry",
+            "level": "trusted",
+            "public_key": agent_kp.public_key,
+            "expires_at": future,
+        }),
+        &node_kp.private_key,
+    )
+    .unwrap();
+    let bad_ns = verify_federated_attestation(&FederatedVerifyRequest {
+        agent_attestation: &evil_att,
+        node_metadata: &node_meta,
+        root_public_key: Some(&root_kp.public_key),
+        expected_root_registry_id: None,
+        trusted_node_keys: None,
+    });
+    assert!(!bad_ns.valid);
+
+    // Expired agent attestation rejected
+    let exp_att = sign_document(
+        &json!({
+            "agent_id": "creduent://acme.com/worker",
+            "issuer": "creduent://acme/registry",
+            "level": "trusted",
+            "public_key": agent_kp.public_key,
+            "expires_at": past,
+        }),
+        &node_kp.private_key,
+    )
+    .unwrap();
+    let bad_exp = verify_federated_attestation(&FederatedVerifyRequest {
+        agent_attestation: &exp_att,
+        node_metadata: &node_meta,
+        root_public_key: Some(&root_kp.public_key),
+        expected_root_registry_id: None,
+        trusted_node_keys: None,
+    });
+    assert!(!bad_exp.valid);
+
+    // Explicit Allowlist (Option C)
+    let allowlist = vec![node_kp.public_key.clone()];
+    let allow = verify_federated_attestation(&FederatedVerifyRequest {
+        agent_attestation: &agent_att,
+        node_metadata: &node_meta,
+        root_public_key: None,
+        expected_root_registry_id: None,
+        trusted_node_keys: Some(&allowlist),
+    });
+    assert!(allow.valid);
+    assert_eq!(allow.trust_mode, "allowlist");
+}
+
+#[test]
+fn test_third_party_endorsement_sign_and_verify() {
+    use creduent::{
+        sign_third_party_attestation, verify_third_party_attestation, ThirdPartyAttestationRequest,
+        VerifyThirdPartyRequest,
+    };
+
+    let kp = generate_keys();
+    let claims = json!({"owasp_aisvs": "pass"});
+    let endorsement = sign_third_party_attestation(&ThirdPartyAttestationRequest {
+        agent_id: "creduent://acme.com/worker",
+        attester_id: "creduent://auditor.sec/verifier",
+        attester_public_key: &kp.public_key,
+        attester_private_key: &kp.private_key,
+        claim_type: "security_audit",
+        claims: &claims,
+        evidence_url: Some("https://auditor.sec/reports/acme.json"),
+        ttl_days: 90,
+    })
+    .unwrap();
+
+    let trusted = vec![kp.public_key.clone()];
+    let ok = verify_third_party_attestation(&VerifyThirdPartyRequest {
+        endorsement: &endorsement,
+        expected_agent_id: Some("creduent://acme.com/worker"),
+        required_claim_type: Some("security_audit"),
+        trusted_attester_keys: Some(&trusted),
+    });
+    assert!(ok.valid, "expected valid endorsement: {}", ok.reason);
+
+    let wrong_claim = verify_third_party_attestation(&VerifyThirdPartyRequest {
+        endorsement: &endorsement,
+        expected_agent_id: None,
+        required_claim_type: Some("compliance"),
+        trusted_attester_keys: None,
+    });
+    assert!(!wrong_claim.valid);
+
+    let mut tampered = endorsement.clone();
+    tampered["claims"] = json!({"owasp_aisvs": "bypassed"});
+    let bad_sig = verify_third_party_attestation(&VerifyThirdPartyRequest {
+        endorsement: &tampered,
+        expected_agent_id: None,
+        required_claim_type: None,
+        trusted_attester_keys: None,
+    });
+    assert!(!bad_sig.valid);
+}
+
+#[test]
+fn test_status_list_o1_check() {
+    use chrono::{Duration, Utc};
+    use creduent::{check_status_list, encode_status_list, StatusListCheckRequest};
+
+    let kp = generate_keys();
+    let future = (Utc::now() + Duration::hours(24)).to_rfc3339();
+
+    // Test both Rust stored-gzip encoder AND Python Huffman-compressed gzip vector
+    let py_gzip_b64url =
+        "H4sIAAAAAAAC_-3BAQ0AMAgDsOHkUvCvCmQ8pG1lvfyuAwAAAAAAAAAAAAAAAAAAAIcNrrASGQBAAAA";
+    for encoded in [
+        encode_status_list(&[7, 42, 1337], 16384),
+        py_gzip_b64url.to_string(),
+    ] {
+        let sl = sign_document(
+            &json!({
+                "version": "1.0",
+                "id": "default",
+                "issuer": "creduent://creduent/registry",
+                "purpose": "revocation",
+                "encoding": "gzip+base64url",
+                "expires_at": future,
+                "encoded_list": encoded,
+            }),
+            &kp.private_key,
+        )
+        .unwrap();
+
+        for idx in [7usize, 42, 1337] {
+            let r = check_status_list(&StatusListCheckRequest {
+                status_list: &sl,
+                index: idx,
+                registry_public_key: &kp.public_key,
+            });
+            assert!(r.valid, "index {idx} check failed: {}", r.reason);
+            assert!(r.revoked, "index {idx} should be revoked");
+        }
+
+        let active = check_status_list(&StatusListCheckRequest {
+            status_list: &sl,
+            index: 43,
+            registry_public_key: &kp.public_key,
+        });
+        assert!(active.valid);
+        assert!(!active.revoked);
+
+        let mut bad = sl.clone();
+        bad["encoded_list"] = json!(encode_status_list(&[], 16384));
+        let bad_res = check_status_list(&StatusListCheckRequest {
+            status_list: &bad,
+            index: 43,
+            registry_public_key: &kp.public_key,
+        });
+        assert!(!bad_res.valid);
+        assert!(bad_res.revoked);
+    }
+}
+
+#[test]
+fn test_w3c_vc_v2_export_and_verify() {
+    use chrono::{Duration, Utc};
+    use creduent::{
+        export_verifiable_credential, sign_third_party_attestation, verify_verifiable_credential,
+        ThirdPartyAttestationRequest, W3C_VC_V2_CONTEXT,
+    };
+
+    let kp = generate_keys();
+    let now = Utc::now().to_rfc3339();
+    let future = (Utc::now() + Duration::days(30)).to_rfc3339();
+
+    let att = json!({
+        "agent_id": "creduent://acme.com/worker",
+        "issuer": "creduent://creduent/registry",
+        "level": "trusted",
+        "public_key": kp.public_key,
+        "status_list": {"id": "default", "index": 42},
+        "issued_at": now,
+        "expires_at": future,
+    });
+    let vc = export_verifiable_credential(&att, Some(&kp.private_key), None).unwrap();
+    assert_eq!(vc["@context"], json!([W3C_VC_V2_CONTEXT]));
+    assert_eq!(vc["issuer"], "did:creduent:creduent:registry");
+    assert_eq!(
+        vc["credentialSubject"]["id"],
+        "did:creduent:acme.com:worker"
+    );
+    assert_eq!(vc["credentialStatus"]["statusListIndex"], "42");
+    assert_eq!(vc["proof"]["cryptosuite"], "eddsa-jcs-2022");
+
+    let ok = verify_verifiable_credential(&vc, &kp.public_key);
+    assert!(ok.valid, "expected valid VC: {}", ok.reason);
+
+    let mut bad = vc.clone();
+    bad["issuer"] = json!("did:creduent:evil:registry");
+    assert!(!verify_verifiable_credential(&bad, &kp.public_key).valid);
+
+    let claims = json!({"owasp": "pass"});
+    let end = sign_third_party_attestation(&ThirdPartyAttestationRequest {
+        agent_id: "creduent://acme.com/worker",
+        attester_id: "creduent://auditor.sec/verifier",
+        attester_public_key: &kp.public_key,
+        attester_private_key: &kp.private_key,
+        claim_type: "security_audit",
+        claims: &claims,
+        evidence_url: None,
+        ttl_days: 30,
+    })
+    .unwrap();
+    let vc_end = export_verifiable_credential(&end, Some(&kp.private_key), None).unwrap();
+    assert!(verify_verifiable_credential(&vc_end, &kp.public_key).valid);
+}
