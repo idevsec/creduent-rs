@@ -19,7 +19,7 @@ default = []
 http = ["dep:reqwest", "dep:tokio"]
 
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 ed25519-dalek = { version = "2.1", features = ["rand_core"] }
 hmac = "0.12"
