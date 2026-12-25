@@ -21,7 +21,7 @@ http = ["dep:reqwest", "dep:tokio"]
 [dependencies]
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-ed25519-dalek = { version = "2.1", features = ["rand_core"] }
+ed25519-dalek = { version = "3.0", features = ["rand_core"] }
 hmac = "0.12"
 rand = "0.8"
 serde = { version = "1.0", features = ["derive"] }
